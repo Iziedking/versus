@@ -1,0 +1,229 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryStore, resetCache } from "../lib/cache.js";
+import { BadRequestError, buildVerdict } from "../lib/verdict.js";
+import handler from "../api/verdict.js";
+import { fakeReq, fakeRes, wikiFetchMock, type WikiMockConfig } from "./helpers.js";
+
+const fetchMock = vi.fn();
+
+function mockWiki(config: WikiMockConfig): void {
+  fetchMock.mockImplementation(wikiFetchMock(config));
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  resetCache(new MemoryStore());
+  delete process.env.X_BEARER_TOKEN;
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetCache(undefined);
+});
+
+describe("buildVerdict", () => {
+  it("returns all three pillars and a blended score", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    const v = await buildVerdict({ category: "football", a: "Lionel Messi", b: "Cristiano Ronaldo" });
+
+    expect(v.dataJudge.scoreA + v.dataJudge.scoreB).toBeCloseTo(100, 1);
+    expect(v.xPulse.available).toBe(false);
+    expect(v.crowd).toEqual({ votesA: 0, votesB: 0 });
+    expect(v.versusScore.a + v.versusScore.b).toBeCloseTo(100, 1);
+    expect(v.pageviewMonth).toMatch(/^\d{6}$/);
+  });
+
+  it("degrades to the data judge alone with no votes and no X", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    const v = await buildVerdict({ category: "crypto", a: "Bitcoin", b: "Ethereum" });
+    expect(v.versusScore.omitted).toEqual(["crowd", "xPulse"]);
+    expect(v.versusScore.a).toBe(v.dataJudge.scoreA);
+  });
+
+  it("lets a supplied crowd move the blended score", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    const v = await buildVerdict({
+      category: "crypto",
+      a: "Bitcoin",
+      b: "Ethereum",
+      crowd: { votesA: 1, votesB: 99 },
+    });
+    expect(v.versusScore.omitted).toEqual(["xPulse"]);
+    expect(v.versusScore.a).toBeLessThan(v.dataJudge.scoreA);
+  });
+
+  it("marks seeded contenders as seeded and records the article", async () => {
+    mockWiki({ views: { "Drake_(musician)": 270_809, Rihanna: 247_186 } });
+    const v = await buildVerdict({ category: "music", a: "Drake", b: "Rihanna" });
+    expect(v.contenders.a).toMatchObject({
+      seeded: true,
+      article: "Drake_(musician)",
+      views: 270_809,
+    });
+  });
+
+  it("normalizes the category case", async () => {
+    mockWiki({ defaultViews: 1000 });
+    const v = await buildVerdict({ category: "  FOOTBALL ", a: "Lionel Messi", b: "Pele" });
+    expect(v.category).toBe("football");
+  });
+
+  it("resolves a typed-in name and scores it as subjective", async () => {
+    // Both sides unseeded: pageviews are all we have, so no hard stat separates
+    // them and the crowd should decide.
+    mockWiki({
+      canonical: { "Timothee Chalamet": "Timothée_Chalamet" },
+      views: { Zendaya: 300_000, "Timothée_Chalamet": 790_264 },
+    });
+
+    const v = await buildVerdict({ category: "movies", a: "Zendaya", b: "Timothee Chalamet" });
+    expect(v.contenders.a.seeded).toBe(false);
+    expect(v.contenders.b.seeded).toBe(false);
+    expect(v.contenders.b.article).toBe("Timothée_Chalamet");
+    expect(v.contenders.b.views).toBe(790_264);
+    expect(v.dataJudge.subjective).toBe(true);
+    // Chalamet outdraws Zendaya on the canonical article, so he should win.
+    expect(v.dataJudge.winner).toBe("Timothee Chalamet");
+    expect(v.versusScore.a + v.versusScore.b).toBeCloseTo(100, 1);
+  });
+
+  it("pits a typed-in name against a seeded icon", async () => {
+    mockWiki({ defaultViews: 400_000 });
+    const v = await buildVerdict({ category: "football", a: "Lionel Messi", b: "Jude Bellingham" });
+    expect(v.contenders.a.seeded).toBe(true);
+    expect(v.contenders.b.seeded).toBe(false);
+    // Bellingham has no ballon_dors field, so only the backbone is usable.
+    expect(v.dataJudge.subjective).toBe(true);
+  });
+
+  it("rejects an unknown category", async () => {
+    await expect(buildVerdict({ category: "curling", a: "x", b: "y" })).rejects.toThrow(
+      BadRequestError,
+    );
+  });
+
+  it("rejects a contender fighting itself", async () => {
+    await expect(
+      buildVerdict({ category: "football", a: "Lionel Messi", b: "lionel messi" }),
+    ).rejects.toThrow(/different/);
+  });
+
+  it("rejects a blank contender", async () => {
+    await expect(buildVerdict({ category: "football", a: "  ", b: "Pele" })).rejects.toThrow(
+      /required/,
+    );
+  });
+
+  it("rejects a name nothing can resolve", async () => {
+    mockWiki({ missing: ["qwertyuiopasdf", "zxcvbnmasdf"] });
+    await expect(
+      buildVerdict({ category: "movies", a: "qwertyuiopasdf", b: "zxcvbnmasdf" }),
+    ).rejects.toThrow(/could not find/);
+  });
+
+  it("still returns a verdict when pageviews are entirely unavailable", async () => {
+    // Wikimedia down. Seeded entities fall back to their seed values.
+    fetchMock.mockRejectedValue(new Error("ECONNRESET"));
+    const v = await buildVerdict({ category: "crypto", a: "Bitcoin", b: "Ethereum" });
+    expect(v.dataJudge.scoreA).toBe(72.8); // the seeded golden
+    expect(v.contenders.a.views).toBeUndefined();
+    expect(v.pageviewMonth).toBeUndefined();
+  });
+});
+
+describe("POST /api/verdict", () => {
+  it("returns 200 with the full payload", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    const { res, captured } = fakeRes();
+    await handler(
+      fakeReq({ method: "POST", body: { category: "crypto", a: "Bitcoin", b: "Ethereum" } }),
+      res,
+    );
+
+    expect(captured.statusCode).toBe(200);
+    const body = captured.body as Record<string, unknown>;
+    expect(body).toHaveProperty("dataJudge");
+    expect(body).toHaveProperty("xPulse");
+    expect(body).toHaveProperty("crowd");
+    expect(body).toHaveProperty("versusScore");
+  });
+
+  it("accepts a JSON string body", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    const { res, captured } = fakeRes();
+    await handler(
+      fakeReq({
+        method: "POST",
+        body: JSON.stringify({ category: "crypto", a: "Bitcoin", b: "Ethereum" }),
+      }),
+      res,
+    );
+    expect(captured.statusCode).toBe(200);
+  });
+
+  it("rejects a malformed body with the valid categories", async () => {
+    const { res, captured } = fakeRes();
+    await handler(fakeReq({ method: "POST", body: { category: "crypto" } }), res);
+    expect(captured.statusCode).toBe(400);
+    expect(captured.body).toMatchObject({ error: "invalid_request" });
+    expect((captured.body as { categories: string[] }).categories).toContain("crypto");
+  });
+
+  it("rejects an over-long name instead of forwarding it to Wikipedia", async () => {
+    const { res, captured } = fakeRes();
+    await handler(
+      fakeReq({ method: "POST", body: { category: "crypto", a: "x".repeat(500), b: "Ethereum" } }),
+      res,
+    );
+    expect(captured.statusCode).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a negative vote count", async () => {
+    const { res, captured } = fakeRes();
+    await handler(
+      fakeReq({
+        method: "POST",
+        body: { category: "crypto", a: "Bitcoin", b: "Ethereum", crowd: { votesA: -1, votesB: 0 } },
+      }),
+      res,
+    );
+    expect(captured.statusCode).toBe(400);
+  });
+
+  it("rejects unparseable JSON", async () => {
+    const { res, captured } = fakeRes();
+    await handler(fakeReq({ method: "POST", body: "{not json" }), res);
+    expect(captured.statusCode).toBe(400);
+  });
+
+  it("returns an unknown category as a 400, not a 500", async () => {
+    const { res, captured } = fakeRes();
+    await handler(fakeReq({ method: "POST", body: { category: "curling", a: "a", b: "b" } }), res);
+    expect(captured.statusCode).toBe(400);
+    expect(captured.body).toMatchObject({ error: "unknown_category" });
+  });
+
+  it("sets a short shared cache header", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    const { res, captured } = fakeRes();
+    await handler(
+      fakeReq({ method: "POST", body: { category: "crypto", a: "Bitcoin", b: "Ethereum" } }),
+      res,
+    );
+    expect(captured.headers["Cache-Control"]).toMatch(/s-maxage=300/);
+  });
+
+  it("answers CORS preflight", async () => {
+    const { res, captured } = fakeRes();
+    await handler(fakeReq({ method: "OPTIONS" }), res);
+    expect(captured.statusCode).toBe(204);
+  });
+
+  it("rejects GET", async () => {
+    const { res, captured } = fakeRes();
+    await handler(fakeReq({ method: "GET" }), res);
+    expect(captured.statusCode).toBe(405);
+  });
+});
