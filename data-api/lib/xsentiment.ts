@@ -48,6 +48,7 @@ export interface XPulseSide {
 
 export type XPulseReason =
   | "no_token"
+  | "auth_failed"
   | "budget_exceeded"
   | "rate_limited"
   | "fetch_failed"
@@ -57,6 +58,12 @@ export interface XPulseUnavailable {
   available: false;
   /** Why the pillar is off, so the UI can say something honest. */
   reason: XPulseReason;
+  /**
+   * Short diagnostic for the operator, such as "x api 403". Present only on
+   * failure paths. Never contains the token or any request content, so it is
+   * safe to return from a public endpoint.
+   */
+  detail?: string | undefined;
 }
 
 export interface XPulseAvailable {
@@ -130,6 +137,14 @@ interface XSearchResponse {
 
 class RateLimited extends Error {}
 
+/**
+ * 401 and 403 are configuration problems, not transient ones. Retrying or
+ * waiting will not fix a wrong token or an access tier that does not include
+ * recent search, so they get their own reason and the UI can stop pretending
+ * the pillar is merely warming up.
+ */
+class AuthFailed extends Error {}
+
 async function searchRecent(entity: string): Promise<XSearchResponse> {
   const token = process.env.X_BEARER_TOKEN;
   if (!token) throw new Error("no bearer token");
@@ -149,6 +164,7 @@ async function searchRecent(entity: string): Promise<XSearchResponse> {
   // Do not retry a 429. The reset window is minutes long, far past any
   // sensible request timeout, and retrying just burns budget for nothing.
   if (res.status === 429) throw new RateLimited("x rate limited");
+  if (res.status === 401 || res.status === 403) throw new AuthFailed(`x api ${res.status}`);
   if (!res.ok) throw new Error(`x api ${res.status}`);
 
   return (await res.json()) as XSearchResponse;
@@ -316,7 +332,15 @@ export async function getXPulse(a: string, b: string): Promise<XPulse> {
       console.warn("[xpulse] rate limited by X");
       return { available: false, reason: "rate_limited" };
     }
+    if (err instanceof AuthFailed) {
+      console.warn(`[xpulse] ${err.message} — check the token and the app's access tier`);
+      return { available: false, reason: "auth_failed", detail: err.message };
+    }
     console.warn("[xpulse] fetch failed:", err);
-    return { available: false, reason: "fetch_failed" };
+    return {
+      available: false,
+      reason: "fetch_failed",
+      detail: err instanceof Error ? err.message : undefined,
+    };
   }
 }

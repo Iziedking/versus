@@ -314,19 +314,53 @@ describe("getXPulse", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("degrades to fetch_failed on a server error", async () => {
-    fetchMock.mockReturnValue(Promise.resolve({ ok: false, status: 503 } as unknown as Response));
+  it("reports a 401 as auth_failed, not a transient failure", async () => {
+    // A wrong token will never fix itself, so the UI must not imply it is
+    // merely warming up.
+    fetchMock.mockReturnValue(Promise.resolve({ ok: false, status: 401 } as unknown as Response));
     expect(await getXPulse("Messi", "Ronaldo")).toEqual({
       available: false,
+      reason: "auth_failed",
+      detail: "x api 401",
+    });
+  });
+
+  it("reports a 403 as auth_failed, which usually means the wrong access tier", async () => {
+    fetchMock.mockReturnValue(Promise.resolve({ ok: false, status: 403 } as unknown as Response));
+    expect(await getXPulse("Messi", "Ronaldo")).toEqual({
+      available: false,
+      reason: "auth_failed",
+      detail: "x api 403",
+    });
+  });
+
+  it("carries the status in detail so a failure is diagnosable without log access", async () => {
+    fetchMock.mockReturnValue(Promise.resolve({ ok: false, status: 400 } as unknown as Response));
+    const pulse = await getXPulse("Messi", "Ronaldo");
+    expect(pulse).toMatchObject({ reason: "fetch_failed", detail: "x api 400" });
+  });
+
+  it("never leaks the token into the detail field", async () => {
+    fetchMock.mockReturnValue(Promise.resolve({ ok: false, status: 403 } as unknown as Response));
+    const pulse = await getXPulse("Messi", "Ronaldo");
+    expect(JSON.stringify(pulse)).not.toContain("test-token");
+  });
+
+  it("degrades to fetch_failed on a server error", async () => {
+    fetchMock.mockReturnValue(Promise.resolve({ ok: false, status: 503 } as unknown as Response));
+    expect(await getXPulse("Messi", "Ronaldo")).toMatchObject({
+      available: false,
       reason: "fetch_failed",
+      detail: "x api 503",
     });
   });
 
   it("degrades to fetch_failed on a network error", async () => {
     fetchMock.mockRejectedValue(new Error("ECONNRESET"));
-    expect(await getXPulse("Messi", "Ronaldo")).toEqual({
+    expect(await getXPulse("Messi", "Ronaldo")).toMatchObject({
       available: false,
       reason: "fetch_failed",
+      detail: "ECONNRESET",
     });
   });
 
