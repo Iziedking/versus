@@ -11,6 +11,8 @@
 PLAN.md
 todo.md
 DECISIONS.md
+OPERATIONS.md
+higgsfield/
 
 # Dependencies and build output
 node_modules/

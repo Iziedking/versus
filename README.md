@@ -87,5 +87,6 @@ matchup scores as subjective and defers to the crowd.
 ### `GET /api/health`
 
 Liveness plus an honest capability report, so the app knows whether to promise
-a third pillar before it renders one. Never echoes the token.
-
+a pillar before it renders one. It reports **effective** capability, not key
+presence: a configured token with the pillar disabled reads `false`, because
+anything else would be a lie the UI then repeats. Never echoes the token.
