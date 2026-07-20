@@ -11,8 +11,10 @@
  */
 import { findEntity, isCategory, type Category, type Entity } from "./dataset.js";
 import { judgeEntities, type Verdict } from "./judge.js";
+import { round1 } from "./num.js";
 import { pageviewOverrides, type PageviewsResult } from "./pageviews.js";
 import { getXPulse, type XPulse } from "./xsentiment.js";
+import { applyLore, getLore, type Lore } from "./lore.js";
 import { combine, type CrowdVotes, type VersusScore } from "./combine.js";
 
 export interface VerdictRequest {
@@ -43,6 +45,12 @@ export interface FullVerdict {
   b: string;
   contenders: { a: ContenderInfo; b: ContenderInfo };
   dataJudge: Verdict;
+  /**
+   * Only consulted when dataJudge.subjective is true. On every stat-backed
+   * matchup this reports available:false with reason "not_subjective" and
+   * costs nothing.
+   */
+  lore: Lore;
   xPulse: XPulse;
   crowd: CrowdVotes;
   versusScore: VersusScore;
@@ -109,9 +117,23 @@ export async function buildVerdict(req: VerdictRequest): Promise<FullVerdict> {
   }
 
   const dataJudge = judgeEntities(category, entityA, entityB, overrides);
+
+  // The LLM patch, and only here. A subjective matchup means the deterministic
+  // engine scored on pageviews alone, which measures fame rather than the
+  // question asked. Anything stat-backed skips this entirely and spends nothing.
+  const lore: Lore = dataJudge.subjective
+    ? await getLore(category, entityA.name, entityB.name)
+    : { available: false, reason: "not_subjective" };
+
+  // Bounded: the deterministic score is the baseline and lore may only pull it
+  // a capped distance. A failed or absent call leaves the verdict untouched.
+  const judged: Verdict = lore.available
+    ? withLoreApplied(dataJudge, applyLore(dataJudge.scoreA, lore))
+    : dataJudge;
+
   const xPulse = await getXPulse(entityA.name, entityB.name);
   const crowd: CrowdVotes = req.crowd ?? { votesA: 0, votesB: 0 };
-  const versusScore = combine(dataJudge, xPulse, crowd);
+  const versusScore = combine(judged, xPulse, crowd);
 
   const result: FullVerdict = {
     category,
@@ -121,7 +143,8 @@ export async function buildVerdict(req: VerdictRequest): Promise<FullVerdict> {
       a: contenderInfo(entityA.name, Boolean(seededA), pvA),
       b: contenderInfo(entityB.name, Boolean(seededB), pvB),
     },
-    dataJudge,
+    dataJudge: judged,
+    lore,
     xPulse,
     crowd,
     versusScore,
@@ -134,4 +157,23 @@ export async function buildVerdict(req: VerdictRequest): Promise<FullVerdict> {
 
 function synthetic(name: string, pv: PageviewsResult | undefined): Entity {
   return pv ? { name, wiki_views_monthly: pv.viewsThousands } : { name };
+}
+
+/**
+ * Rebuild a verdict around a lore-adjusted score. The breakdown is left alone
+ * on purpose: it reports what the metrics actually said, and lore is not a
+ * metric. Winner, margin, and confidence are recomputed so they stay
+ * consistent with the score the UI shows.
+ */
+function withLoreApplied(verdict: Verdict, scoreA: number): Verdict {
+  const scoreB = round1(100 - scoreA);
+  const margin = round1(Math.abs(scoreA - scoreB));
+  return {
+    ...verdict,
+    scoreA,
+    scoreB,
+    winner: scoreA >= scoreB ? verdict.a : verdict.b,
+    margin,
+    confidence: margin < 8 ? "toss-up" : margin < 20 ? "lean" : margin < 40 ? "clear" : "blowout",
+  };
 }

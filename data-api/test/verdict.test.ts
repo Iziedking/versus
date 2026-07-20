@@ -15,6 +15,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   resetCache(new MemoryStore());
   delete process.env.X_BEARER_TOKEN;
+  // Hard guard: the offline suite must never be able to make a paid LLM call,
+  // even on a machine or CI runner that happens to export a key.
+  delete process.env.ANTHROPIC_API_KEY;
 });
 
 afterEach(() => {
@@ -95,6 +98,25 @@ describe("buildVerdict", () => {
     expect(v.contenders.b.seeded).toBe(false);
     // Bellingham has no ballon_dors field, so only the backbone is usable.
     expect(v.dataJudge.subjective).toBe(true);
+  });
+
+  it("never consults the lore judge on a stat-backed matchup", async () => {
+    // This is the entire cost argument for the LLM patch. Messi vs Ronaldo has
+    // real metrics, so the deterministic engine is sufficient and no paid call
+    // may happen, regardless of whether a key is configured.
+    mockWiki({ defaultViews: 1_000_000 });
+    const v = await buildVerdict({ category: "football", a: "Lionel Messi", b: "Cristiano Ronaldo" });
+    expect(v.dataJudge.subjective).toBe(false);
+    expect(v.lore).toEqual({ available: false, reason: "not_subjective" });
+  });
+
+  it("reports the lore judge as unconfigured on a subjective matchup with no key", async () => {
+    mockWiki({ defaultViews: 500_000 });
+    const v = await buildVerdict({ category: "movies", a: "Batman", b: "Spider-Man" });
+    expect(v.dataJudge.subjective).toBe(true);
+    expect(v.lore).toEqual({ available: false, reason: "no_key" });
+    // And the deterministic verdict is untouched by its absence.
+    expect(v.dataJudge.scoreA + v.dataJudge.scoreB).toBeCloseTo(100, 1);
   });
 
   it("rejects an unknown category", async () => {
