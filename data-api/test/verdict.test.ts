@@ -100,6 +100,40 @@ describe("buildVerdict", () => {
     expect(v.dataJudge.subjective).toBe(true);
   });
 
+  it("merges live pageviews and live market cap onto the same contender", async () => {
+    // Two different sources write different metrics on the same entity. A
+    // shallow merge would drop one of them and silently fall back to a seed.
+    fetchMock.mockImplementation((input: string | URL) => {
+      const url = String(input);
+      if (url.includes("coingecko")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              bitcoin: { usd_market_cap: 1_312_103_649_798 },
+              ethereum: { usd_market_cap: 229_228_647_835 },
+            }),
+        } as Response);
+      }
+      return wikiFetchMock({ defaultViews: 500_000 })(input);
+    });
+
+    const v = await buildVerdict({ category: "crypto", a: "Bitcoin", b: "Ethereum" });
+    const cap = v.dataJudge.breakdown.find((r) => r.metric === "market_cap_usd");
+    const views = v.dataJudge.breakdown.find((r) => r.metric === "wiki_views_monthly");
+
+    expect(cap?.a).toBe(1_312_103_649_798); // live, not the 1_283_176_950_203 seed
+    expect(views?.a).toBe(500); // live views in thousands, not the 900 seed
+  });
+
+  it("does not price a non-crypto matchup", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    await buildVerdict({ category: "football", a: "Lionel Messi", b: "Pele" });
+    const hitCoinGecko = fetchMock.mock.calls.some((c) => String(c[0]).includes("coingecko"));
+    expect(hitCoinGecko).toBe(false);
+  });
+
   it("never consults the lore judge on a stat-backed matchup", async () => {
     // This is the entire cost argument for the LLM patch. Messi vs Ronaldo has
     // real metrics, so the deterministic engine is sufficient and no paid call

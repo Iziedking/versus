@@ -13,6 +13,7 @@ import { findEntity, isCategory, type Category, type Entity } from "./dataset.js
 import { judgeEntities, type Verdict } from "./judge.js";
 import { round1 } from "./num.js";
 import { pageviewOverrides, type PageviewsResult } from "./pageviews.js";
+import { marketCapOverrides } from "./marketdata.js";
 import { getXPulse, type XPulse } from "./xsentiment.js";
 import { applyLore, getLore, type Lore } from "./lore.js";
 import { combine, type CrowdVotes, type VersusScore } from "./combine.js";
@@ -96,8 +97,23 @@ export async function buildVerdict(req: VerdictRequest): Promise<FullVerdict> {
     throw new BadRequestError("same_contender", "a and b must be different");
   }
 
-  // Live pageviews for both sides. Failures are absent rather than fatal.
-  const { overrides, resolved } = await pageviewOverrides([nameA, nameB]);
+  // Live data for both sides, fetched together. Every source degrades to its
+  // seeded value on failure rather than leaving a hole in the scorecard.
+  const [{ overrides: pvOverrides, resolved }, capOverrides] = await Promise.all([
+    pageviewOverrides([nameA, nameB]),
+    // Only crypto carries market_cap_usd, and it is the heaviest metric in the
+    // engine, so it is the one seeded number worth refreshing on every verdict.
+    category === "crypto"
+      ? marketCapOverrides([nameA, nameB])
+      : Promise.resolve<Record<string, Record<string, number>>>({}),
+  ]);
+
+  // Merge per entity: pageviews and market cap are different metrics on the
+  // same contender, so a shallow spread would drop one of them.
+  const overrides: Record<string, Record<string, number>> = {};
+  for (const name of new Set([...Object.keys(pvOverrides), ...Object.keys(capOverrides)])) {
+    overrides[name] = { ...pvOverrides[name], ...capOverrides[name] };
+  }
 
   const seededA = findEntity(category, nameA);
   const seededB = findEntity(category, nameB);
