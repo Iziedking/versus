@@ -1,0 +1,34 @@
+# Secrets. The X bearer token is pay-as-you-go, so a leak costs real money.
+# Only .env.example, which carries names and no values, is ever tracked.
+.env
+.env.*
+!.env.example
+
+# Planning docs stay local. The public repo gets the README, setup docs, and
+# examples; the build spec and its working notes do not. reference/ is NOT
+# ignored, because versus_seed_dataset.json is the canonical record that
+# lib/dataset.ts is generated from and the port is tested against.
+PLAN.md
+todo.md
+DECISIONS.md
+
+# Dependencies and build output
+node_modules/
+.vercel/
+dist/
+*.tsbuildinfo
+
+# Test and tooling artifacts
+coverage/
+.vitest/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Python bytecode from the reference judge
+__pycache__/
+*.pyc

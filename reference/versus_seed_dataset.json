@@ -1,0 +1,251 @@
+{
+  "weights": {
+    "football": {
+      "ballon_dors": [
+        0.3,
+        true
+      ],
+      "career_goals": [
+        0.2,
+        true
+      ],
+      "major_trophies": [
+        0.2,
+        true
+      ],
+      "wiki_views_monthly": [
+        0.3,
+        true
+      ]
+    },
+    "crypto": {
+      "market_cap_usd": [
+        0.45,
+        true
+      ],
+      "age_years": [
+        0.15,
+        true
+      ],
+      "wiki_views_monthly": [
+        0.4,
+        true
+      ]
+    },
+    "music": {
+      "monthly_listeners_m": [
+        0.4,
+        true
+      ],
+      "grammys": [
+        0.25,
+        true
+      ],
+      "wiki_views_monthly": [
+        0.35,
+        true
+      ]
+    },
+    "movies": {
+      "box_office_bn": [
+        0.4,
+        true
+      ],
+      "wiki_views_monthly": [
+        0.6,
+        true
+      ]
+    }
+  },
+  "entities": {
+    "football": [
+      {
+        "name": "Lionel Messi",
+        "ballon_dors": 8,
+        "career_goals": 919,
+        "career_assists": 457,
+        "major_trophies": 44,
+        "wiki_views_monthly": 1500
+      },
+      {
+        "name": "Cristiano Ronaldo",
+        "ballon_dors": 5,
+        "career_goals": 974,
+        "career_assists": 307,
+        "major_trophies": 34,
+        "wiki_views_monthly": 1850
+      },
+      {
+        "name": "Kylian Mbappe",
+        "ballon_dors": 0,
+        "career_goals": 360,
+        "career_assists": 170,
+        "major_trophies": 18,
+        "wiki_views_monthly": 700
+      },
+      {
+        "name": "Erling Haaland",
+        "ballon_dors": 0,
+        "career_goals": 330,
+        "career_assists": 80,
+        "major_trophies": 12,
+        "wiki_views_monthly": 620
+      },
+      {
+        "name": "Pele",
+        "ballon_dors": 0,
+        "career_goals": 1281,
+        "career_assists": 0,
+        "major_trophies": 26,
+        "wiki_views_monthly": 500
+      },
+      {
+        "name": "Diego Maradona",
+        "ballon_dors": 0,
+        "career_goals": 350,
+        "career_assists": 0,
+        "major_trophies": 12,
+        "wiki_views_monthly": 650
+      }
+    ],
+    "crypto": [
+      {
+        "name": "Bitcoin",
+        "symbol": "BTC",
+        "market_cap_usd": 1283176950203,
+        "age_years": 17,
+        "wiki_views_monthly": 900
+      },
+      {
+        "name": "Ethereum",
+        "symbol": "ETH",
+        "market_cap_usd": 224184957740,
+        "age_years": 11,
+        "wiki_views_monthly": 520
+      },
+      {
+        "name": "BNB",
+        "symbol": "BNB",
+        "market_cap_usd": 75193584380,
+        "age_years": 9,
+        "wiki_views_monthly": 180
+      },
+      {
+        "name": "XRP",
+        "symbol": "XRP",
+        "market_cap_usd": 67883250880,
+        "age_years": 14,
+        "wiki_views_monthly": 240
+      },
+      {
+        "name": "Solana",
+        "symbol": "SOL",
+        "market_cap_usd": 44308634070,
+        "age_years": 6,
+        "wiki_views_monthly": 300
+      },
+      {
+        "name": "TRON",
+        "symbol": "TRX",
+        "market_cap_usd": 30886506777,
+        "age_years": 9,
+        "wiki_views_monthly": 120
+      },
+      {
+        "name": "Dogecoin",
+        "symbol": "DOGE",
+        "market_cap_usd": 12252814761,
+        "age_years": 13,
+        "wiki_views_monthly": 320
+      }
+    ],
+    "music": [
+      {
+        "name": "Taylor Swift",
+        "monthly_listeners_m": 82.0,
+        "grammys": 14,
+        "wiki_views_monthly": 2000
+      },
+      {
+        "name": "Beyonce",
+        "monthly_listeners_m": 60.0,
+        "grammys": 35,
+        "wiki_views_monthly": 700
+      },
+      {
+        "name": "Drake",
+        "monthly_listeners_m": 91.9,
+        "grammys": 5,
+        "wiki_views_monthly": 600
+      },
+      {
+        "name": "The Weeknd",
+        "monthly_listeners_m": 113.3,
+        "grammys": 4,
+        "wiki_views_monthly": 500
+      },
+      {
+        "name": "Bad Bunny",
+        "monthly_listeners_m": 98.5,
+        "grammys": 3,
+        "wiki_views_monthly": 420
+      },
+      {
+        "name": "Bruno Mars",
+        "monthly_listeners_m": 131.1,
+        "grammys": 8,
+        "wiki_views_monthly": 400
+      },
+      {
+        "name": "Kendrick Lamar",
+        "monthly_listeners_m": 78.0,
+        "grammys": 22,
+        "wiki_views_monthly": 520
+      },
+      {
+        "name": "Rihanna",
+        "monthly_listeners_m": 110.9,
+        "grammys": 9,
+        "wiki_views_monthly": 650
+      }
+    ],
+    "movies": [
+      {
+        "name": "Robert Downey Jr.",
+        "box_office_bn": 14.4,
+        "wiki_views_monthly": 520
+      },
+      {
+        "name": "Samuel L. Jackson",
+        "box_office_bn": 27.0,
+        "wiki_views_monthly": 300
+      },
+      {
+        "name": "Scarlett Johansson",
+        "box_office_bn": 14.3,
+        "wiki_views_monthly": 480
+      },
+      {
+        "name": "Tom Cruise",
+        "box_office_bn": 12.1,
+        "wiki_views_monthly": 560
+      },
+      {
+        "name": "Batman",
+        "wiki_views_monthly": 700
+      },
+      {
+        "name": "Spider-Man",
+        "wiki_views_monthly": 900
+      },
+      {
+        "name": "Goku",
+        "wiki_views_monthly": 650
+      },
+      {
+        "name": "Iron Man",
+        "wiki_views_monthly": 600
+      }
+    ]
+  }
+}
