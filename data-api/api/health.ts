@@ -9,6 +9,8 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { handledPreflightOrBadMethod } from "../lib/http.js";
 import { CATEGORIES, ENTITIES } from "../lib/dataset.js";
+import { xPulseEnabled } from "../lib/xsentiment.js";
+import { loreEnabled } from "../lib/lore.js";
 
 export default function handler(req: VercelRequest, res: VercelResponse): void {
   if (handledPreflightOrBadMethod(req, res, ["GET"])) return;
@@ -26,7 +28,11 @@ export default function handler(req: VercelRequest, res: VercelResponse): void {
     pillars: {
       dataJudge: true,
       pageviews: true,
-      xPulse: Boolean(process.env.X_BEARER_TOKEN),
+      // Report what will actually happen, not merely whether a key exists. A
+      // configured token with the pillar killed by X_PULSE_DISABLED must read
+      // false here, or health cheerfully claims a pillar that never fires.
+      xPulse: xPulseEnabled(),
+      lore: loreEnabled(),
     },
   });
 }

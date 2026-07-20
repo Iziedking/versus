@@ -54,6 +54,17 @@ describe("GET /api/health", () => {
     expect((captured.body as { pillars: { xPulse: boolean } }).pillars.xPulse).toBe(true);
   });
 
+  it("reports X Pulse as unavailable when the kill switch is on, despite a token", () => {
+    // Health must describe what will actually happen. A token plus a kill
+    // switch is a disabled pillar, not an available one.
+    process.env.X_BEARER_TOKEN = "test-token";
+    process.env.X_PULSE_DISABLED = "1";
+    const { res, captured } = fakeRes();
+    handler(fakeReq(), res);
+    expect((captured.body as { pillars: { xPulse: boolean } }).pillars.xPulse).toBe(false);
+    delete process.env.X_PULSE_DISABLED;
+  });
+
   it("never leaks the token value", () => {
     process.env.X_BEARER_TOKEN = "super-secret-value";
     const { res, captured } = fakeRes();
