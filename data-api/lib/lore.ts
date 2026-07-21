@@ -72,7 +72,13 @@ export type LoreReason =
   | "no_key"
   | "budget_exceeded"
   | "disabled"
-  | "fetch_failed";
+  | "fetch_failed"
+  /**
+   * A contender has no public record at all. The model knows nothing about a
+   * private person, so asking would produce a confident fabrication about
+   * someone's actual friend.
+   */
+  | "unknown_contender";
 
 export interface LoreUnavailable {
   available: false;
