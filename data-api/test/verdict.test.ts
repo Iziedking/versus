@@ -212,6 +212,30 @@ describe("buildVerdict", () => {
     expect(v.unscored).not.toContain("Tom Cruise");
   });
 
+  it("an @handle never touches Wikipedia, so it cannot match the wrong person", async () => {
+    // Without the guard, "@SamuelXeus" could fuzzy-resolve to some Samuel
+    // with an article and be scored as him. Handles are X identities; their
+    // matching happens in X Pulse.
+    mockWiki({ defaultViews: 1_000_000, search: { "@SamuelXeus": "Samuel" } });
+    const v = await buildVerdict({
+      category: "crypto",
+      a: "@SamuelXeus",
+      b: "@waleswoosh",
+      crowd: { votesA: 2, votesB: 5 },
+    });
+
+    expect(v.unscored).toEqual(["@SamuelXeus", "@waleswoosh"]);
+    expect(v.contenders.a.article).toBeUndefined();
+    expect(v.versusScore.omitted).toContain("dataJudge");
+    // The crowd carries it until X Pulse weighs in.
+    expect(v.versusScore.a).toBeCloseTo(28.6, 1);
+    // And no request for the handles ever went to Wikipedia.
+    const wikiCalls = fetchMock.mock.calls
+      .map((call) => String(call[0]))
+      .filter((url) => url.includes("wiki"));
+    expect(wikiCalls.some((url) => url.includes("SamuelXeus"))).toBe(false);
+  });
+
   it("a fully scored verdict reports an empty unscored list", async () => {
     mockWiki({ defaultViews: 1_000_000 });
     const v = await buildVerdict({ category: "crypto", a: "Bitcoin", b: "Ethereum" });

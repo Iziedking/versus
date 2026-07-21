@@ -68,6 +68,23 @@ describe("buildQuery", () => {
     );
   });
 
+  it("an X handle queries the mention operator, not a quoted phrase", () => {
+    // "@waleswoosh" as a phrase only matches the literal text; the mention
+    // operator matches every post naming the account. This is what makes a
+    // KOL matchup measure the right person.
+    expect(buildQuery("@waleswoosh")).toBe(
+      "(@waleswoosh OR #waleswoosh) lang:en -is:retweet -is:reply",
+    );
+    expect(buildQuery("@SamuelXeus")).toBe(
+      "(@SamuelXeus OR #SamuelXeus) lang:en -is:retweet -is:reply",
+    );
+  });
+
+  it("an @ inside a longer name is not treated as a handle", () => {
+    expect(buildQuery("me @ home")).toContain('"me');
+    expect(buildQuery("me @ home")).not.toContain("(@");
+  });
+
   it("strips quotes, which the X query grammar cannot escape", () => {
     // A stray double quote would produce a malformed query that either errors
     // or silently matches the wrong thing.

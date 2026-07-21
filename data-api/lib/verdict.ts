@@ -103,10 +103,16 @@ export async function buildVerdict(req: VerdictRequest): Promise<FullVerdict> {
     throw new BadRequestError("same_contender", "a and b must be different");
   }
 
+  // An @handle is an X identity, not an encyclopedia subject. Sending it to
+  // Wikipedia risks the worst kind of wrong answer: "@SamuelXeus" fuzzy-
+  // matching to some Samuel with an article and being scored as him. Handles
+  // skip resolution entirely; X Pulse is where they get matched, precisely.
+  const wikipediaNames = [nameA, nameB].filter((name) => !name.startsWith("@"));
+
   // Live data for both sides, fetched together. Every source degrades to its
   // seeded value on failure rather than leaving a hole in the scorecard.
   const [{ overrides: pvOverrides, resolved }, capOverrides] = await Promise.all([
-    pageviewOverrides([nameA, nameB]),
+    pageviewOverrides(wikipediaNames),
     // Only crypto carries market_cap_usd, and it is the heaviest metric in the
     // engine, so it is the one seeded number worth refreshing on every verdict.
     category === "crypto"

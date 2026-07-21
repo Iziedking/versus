@@ -108,6 +108,16 @@ function cacheTtlSeconds(): number {
  */
 export function buildQuery(entity: string): string {
   const cleaned = entity.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim();
+
+  // An X handle is its own identity: "@waleswoosh" as a quoted phrase only
+  // matches the literal text, while the mention operator matches every post
+  // directed at or naming the account. This is what makes a KOL matchup
+  // measure the right person instead of anyone sharing the name.
+  const handle = /^@([A-Za-z0-9_]{1,15})$/.exec(cleaned)?.[1];
+  if (handle != null) {
+    return `(@${handle} OR #${handle}) lang:en -is:retweet -is:reply`;
+  }
+
   const hashtag = cleaned.replace(/[^\p{L}\p{N}]/gu, "");
 
   const phrase = `"${cleaned}"`;
