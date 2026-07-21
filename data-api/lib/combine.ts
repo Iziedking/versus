@@ -81,7 +81,7 @@ export function crowdScore(crowd: CrowdVotes | undefined): { scoreA: number; sco
  * dividing by zero.
  */
 export function combine(
-  verdict: Pick<Verdict, "scoreA" | "scoreB">,
+  verdict: Pick<Verdict, "scoreA" | "scoreB"> & Partial<Pick<Verdict, "breakdown">>,
   xPulse: XPulse,
   crowd?: CrowdVotes,
 ): VersusScore {
@@ -89,12 +89,20 @@ export function combine(
   const contributions: PillarContribution[] = [];
   const omitted: PillarKey[] = [];
 
-  contributions.push({
-    pillar: "dataJudge",
-    weight: weights.dataJudge,
-    scoreA: verdict.scoreA,
-    scoreB: verdict.scoreB,
-  });
+  // An empty breakdown means the judge had nothing comparable to weigh, which
+  // happens when a contender has no public record. A pillar with no opinion
+  // is dropped, exactly like a dead X Pulse; blending its placeholder 50/50
+  // would dilute the crowd, the one judge a friend fight actually has.
+  if (verdict.breakdown != null && verdict.breakdown.length === 0) {
+    omitted.push("dataJudge");
+  } else {
+    contributions.push({
+      pillar: "dataJudge",
+      weight: weights.dataJudge,
+      scoreA: verdict.scoreA,
+      scoreB: verdict.scoreB,
+    });
+  }
 
   const crowdPart = crowdScore(crowd);
   if (crowdPart) {

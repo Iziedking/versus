@@ -132,6 +132,15 @@ export function judgeEntities(
     breakdown.push({ metric, a: va, b: vb, aPts: round1(aPts), bPts: round1(bPts) });
   }
 
+  // With NOTHING comparable (one side has no public record at all), the
+  // head-to-head is unscorable. 50/50 here is a placeholder for display, not
+  // an opinion: combine() drops the pillar from the blend when the breakdown
+  // is empty, so this number never moves the versus score.
+  if (usable.length === 0) {
+    scoreA = 50;
+    scoreB = 50;
+  }
+
   // Ties go to A, matching the reference. Margin comes off the unrounded
   // scores, then the band reads the rounded margin.
   const winner = scoreA >= scoreB ? a.name : b.name;

@@ -171,11 +171,52 @@ describe("buildVerdict", () => {
     );
   });
 
-  it("rejects a name nothing can resolve", async () => {
+  it("two ordinary people get a crowd-judged verdict, not a 400", async () => {
+    // The friend-fight case. This used to throw unresolvable_contender, which
+    // told two friends their matchup was an error. It is not: the data judge
+    // abstains and the crowd is the operative judge.
     mockWiki({ missing: ["qwertyuiopasdf", "zxcvbnmasdf"] });
-    await expect(
-      buildVerdict({ category: "movies", a: "qwertyuiopasdf", b: "zxcvbnmasdf" }),
-    ).rejects.toThrow(/could not find/);
+    const v = await buildVerdict({
+      category: "movies",
+      a: "qwertyuiopasdf",
+      b: "zxcvbnmasdf",
+      crowd: { votesA: 3, votesB: 1 },
+    });
+
+    expect(v.unscored).toEqual(["qwertyuiopasdf", "zxcvbnmasdf"]);
+    expect(v.dataJudge.breakdown).toEqual([]);
+    // The abstaining judge is dropped from the blend, so the crowd IS the score.
+    expect(v.versusScore.omitted).toContain("dataJudge");
+    expect(v.versusScore.a).toBe(75);
+    // No lore about private people: the model would fabricate confidently.
+    expect(v.lore).toMatchObject({ available: false, reason: "unknown_contender" });
+  });
+
+  it("an ordinary person against an icon keeps the icon's provenance", async () => {
+    mockWiki({ missing: ["qwertyuiopasdf"], defaultViews: 369_921 });
+    const v = await buildVerdict({
+      category: "movies",
+      a: "qwertyuiopasdf",
+      b: "Tom Cruise",
+    });
+
+    expect(v.unscored).toEqual(["qwertyuiopasdf"]);
+    // Nothing is comparable head-to-head, so the judge abstains rather than
+    // scoring a stranger 0 against a movie star.
+    expect(v.dataJudge.breakdown).toEqual([]);
+    expect(v.dataJudge.scoreA).toBe(50);
+    expect(v.versusScore.omitted).toContain("dataJudge");
+    // But the icon's identity survives for the UI to show.
+    expect(v.contenders.b.seeded).toBe(true);
+    expect(v.contenders.b.article).toBe("Tom_Cruise");
+    expect(v.unscored).not.toContain("Tom Cruise");
+  });
+
+  it("a fully scored verdict reports an empty unscored list", async () => {
+    mockWiki({ defaultViews: 1_000_000 });
+    const v = await buildVerdict({ category: "crypto", a: "Bitcoin", b: "Ethereum" });
+    expect(v.unscored).toEqual([]);
+    expect(v.versusScore.omitted).not.toContain("dataJudge");
   });
 
   it("still returns a verdict when pageviews are entirely unavailable", async () => {

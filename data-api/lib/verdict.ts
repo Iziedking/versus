@@ -57,6 +57,12 @@ export interface FullVerdict {
   versusScore: VersusScore;
   /** Month the pageview sample covers, as YYYYMM. */
   pageviewMonth?: string;
+  /**
+   * Contenders with no public record anywhere: not seeded, no Wikipedia
+   * article. Present (possibly empty) on every verdict so clients can tell
+   * "the data judge abstained" from "the data judge scored it close".
+   */
+  unscored: string[];
 }
 
 export class BadRequestError extends Error {
@@ -125,21 +131,31 @@ export async function buildVerdict(req: VerdictRequest): Promise<FullVerdict> {
   const entityA: Entity = seededA ?? synthetic(nameA, pvA);
   const entityB: Entity = seededB ?? synthetic(nameB, pvB);
 
-  if (!seededA && !pvA) {
-    throw new BadRequestError("unresolvable_contender", `could not find anything for "${nameA}"`);
-  }
-  if (!seededB && !pvB) {
-    throw new BadRequestError("unresolvable_contender", `could not find anything for "${nameB}"`);
-  }
+  // A name with no seed entry and no Wikipedia resolution is an ordinary
+  // person, and that used to be a hard 400. It is not an error: it is every
+  // friend-versus-friend matchup. The verdict proceeds with the data judge
+  // abstaining (empty breakdown, dropped from the blend) and the crowd as the
+  // operative judge, while the resolvable side keeps its provenance so the UI
+  // can still show who the famous half is.
+  const unscored: string[] = [];
+  if (!seededA && !pvA) unscored.push(nameA);
+  if (!seededB && !pvB) unscored.push(nameB);
 
   const dataJudge = judgeEntities(category, entityA, entityB, overrides);
 
   // The LLM patch, and only here. A subjective matchup means the deterministic
   // engine scored on pageviews alone, which measures fame rather than the
-  // question asked. Anything stat-backed skips this entirely and spends nothing.
-  const lore: Lore = dataJudge.subjective
-    ? await getLore(category, entityA.name, entityB.name)
-    : { available: false, reason: "not_subjective" };
+  // question asked. Anything stat-backed skips this entirely and spends
+  // nothing. A matchup with an unscored side skips it too: the model knows
+  // nothing about a private person, so any take it produced would be
+  // fabricated, and it would fabricate one confidently.
+  const lore: Lore =
+    dataJudge.subjective && unscored.length === 0
+      ? await getLore(category, entityA.name, entityB.name)
+      : {
+          available: false,
+          reason: unscored.length > 0 ? "unknown_contender" : "not_subjective",
+        };
 
   // Bounded: the deterministic score is the baseline and lore may only pull it
   // a capped distance. A failed or absent call leaves the verdict untouched.
@@ -164,6 +180,7 @@ export async function buildVerdict(req: VerdictRequest): Promise<FullVerdict> {
     xPulse,
     crowd,
     versusScore,
+    unscored,
   };
 
   const month = pvA?.month ?? pvB?.month;
